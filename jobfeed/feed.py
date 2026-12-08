@@ -1,38 +1,87 @@
 """Tiny job feed for freshers. Read data/jobs.json, clean it, and filter it."""
-import json, re
+import json
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 CITY_ALIASES = {"bangalore": "Bengaluru", "gurgaon": "Gurugram", "delhi": "New Delhi", "navi mumbai": "Mumbai"}
+_TRACKING_PARAMS = {"ref", "fbclid", "gclid", "mc_cid", "mc_eid", "msclkid", "yclid", "igshid"}
+
+
+def _clean_text(value):
+    """Strip leading/trailing whitespace and collapse internal whitespace runs."""
+    return " ".join((value or "").split())
+
+
+def _is_tracking_param(name):
+    """Return True if a query parameter is a known tracking parameter."""
+    key = name.lower()
+    return key.startswith("utm_") or key in _TRACKING_PARAMS
+
+
+def _canonical_url(url):
+    """Normalize a URL and strip tracking query parameters for deduplication."""
+    raw = (url or "").strip()
+    if not raw:
+        return None
+    parts = urlsplit(raw)
+    filtered_query = sorted(
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if not _is_tracking_param(k)
+    )
+    path = parts.path.rstrip("/") or "/"
+    return urlunsplit((
+        parts.scheme.lower(),
+        parts.netloc.lower(),
+        path,
+        urlencode(filtered_query),
+        parts.fragment,
+    ))
+
 
 def load(path="data/jobs.json"):
     with open(path) as f:
         return json.load(f)
 
+
 def normalize_city(city):
-    c = city.strip()
-    return CITY_ALIASES.get(c, c.title())
+    cleaned = _clean_text(city)
+    return CITY_ALIASES.get(cleaned.lower(), cleaned.title())
+
 
 def min_years(experience):
     """Smallest number of years a post accepts. 'Fresher'/'Internship' = 0."""
-    e = experience.lower()
+    e = (experience or "").lower()
     if "fresher" in e or "intern" in e:
         return 0
     nums = re.findall(r"\d+", e)
-    return int(nums[-1]) if nums else None
+    return min(int(n) for n in nums) if nums else None
+
 
 def is_fresher(job):
     """A post is for freshers if it accepts 0 or 1 years."""
     y = min_years(job["experience"])
     return y is not None and y <= 1
 
+
 def dedupe(jobs):
-    """Remove the same post listed twice (same company + title + city)."""
-    seen, out = set(), []
+    """Remove the same post listed twice (same company + title + city, or canonical URL)."""
+    seen_keys, seen_urls, out = set(), set(), []
     for j in jobs:
-        k = (j["company"], j["title"], j["city"])
-        if k not in seen:
-            seen.add(k)
-            out.append(j)
+        k = (
+            _clean_text(j.get("company")).lower(),
+            _clean_text(j.get("title")).lower(),
+            normalize_city(j.get("city", "")).lower(),
+        )
+        u = _canonical_url(j.get("url"))
+        if k in seen_keys or (u is not None and u in seen_urls):
+            continue
+        seen_keys.add(k)
+        if u is not None:
+            seen_urls.add(u)
+        out.append(j)
     return out
+
 
 def fresher_feed(jobs):
     return [dict(j, city=normalize_city(j["city"])) for j in dedupe(jobs) if is_fresher(j)]
