@@ -1,5 +1,10 @@
 """Tests for Phase 2 search() logic and the FastAPI GET /jobs endpoint."""
 import json
+
+import pytest
+
+pytest.importorskip("fastapi", reason="pip install -r requirements.txt")
+pytest.importorskip("httpx", reason="pip install -r requirements.txt")
 from fastapi.testclient import TestClient
 
 import app as app_module

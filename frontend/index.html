@@ -109,8 +109,7 @@
         }
 
         function cleanJobs(jobs) {
-            return deduplicate(jobs)
-                .filter(isFresher)
+            return deduplicate(jobs.filter(isFresher))
                 .map(function(j) { return Object.assign({}, j, {city: normalizeCity(j.city)}); })
                 .sort(function(a, b) { return (b.posted_on || '').localeCompare(a.posted_on || ''); });
         }
@@ -129,6 +128,16 @@
             return filtered;
         }
 
+        function escapeHtml(value) {
+            return String(value || '').replace(/[&<>"']/g, function(c) {
+                return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+            });
+        }
+
+        function safeUrl(url) {
+            return /^https?:\/\//i.test(url || '') ? escapeHtml(url) : '#';
+        }
+
         function renderJobs(jobs) {
             var container = document.getElementById('jobs-container');
             var countEl = document.getElementById('job-count');
@@ -142,18 +151,18 @@
                 return;
             }
 
-            container.style.display = 'block';
+            container.style.display = 'flex';
             emptyEl.style.display = 'none';
 
             container.innerHTML = jobs.map(function(job) {
                 return '<div class="job-card">' +
-                    '<div class="job-title">' + job.title + '</div>' +
-                    '<div class="job-company">' + job.company + '</div>' +
+                    '<div class="job-title">' + escapeHtml(job.title) + '</div>' +
+                    '<div class="job-company">' + escapeHtml(job.company) + '</div>' +
                     '<div class="job-meta">' +
-                        '<span>' + job.city + '</span>' +
-                        '<span class="badge">' + job.experience + '</span>' +
+                        '<span>' + escapeHtml(job.city) + '</span>' +
+                        '<span class="badge">' + escapeHtml(job.experience) + '</span>' +
                     '</div>' +
-                    '<a href="' + job.url + '" target="_blank" class="job-link">View Job →</a>' +
+                    '<a href="' + safeUrl(job.url) + '" target="_blank" rel="noopener" class="job-link">View Job →</a>' +
                 '</div>';
             }).join('');
         }
@@ -199,13 +208,14 @@
 
         loadJobs();
 
-        document.getElementById('search-input').addEventListener('input', function(e) {
-            loadAndRender(APIData, '', e.target.value);
-        });
+        function applyFilters() {
+            var city = document.getElementById('city-filter').value;
+            var q = document.getElementById('search-input').value;
+            loadAndRender(APIData, city, q);
+        }
 
-        document.getElementById('city-filter').addEventListener('change', function(e) {
-            loadAndRender(APIData, e.target.value, '');
-        });
+        document.getElementById('search-input').addEventListener('input', applyFilters);
+        document.getElementById('city-filter').addEventListener('change', applyFilters);
     </script>
 </body>
 </html>

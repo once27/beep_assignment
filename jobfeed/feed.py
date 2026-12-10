@@ -60,7 +60,7 @@ def min_years(experience):
 
 def is_fresher(job):
     """A post is for freshers if it accepts 0 or 1 years."""
-    y = min_years(job["experience"])
+    y = min_years(job.get("experience"))
     return y is not None and y <= 1
 
 
@@ -84,7 +84,8 @@ def dedupe(jobs):
 
 
 def fresher_feed(jobs):
-    return [dict(j, city=normalize_city(j["city"])) for j in dedupe(jobs) if is_fresher(j)]
+    # Filter before deduping, so a senior post can't knock out a fresher post with the same key.
+    return [dict(j, city=normalize_city(j.get("city"))) for j in dedupe([j for j in jobs if is_fresher(j)])]
 
 
 def search(jobs, city=None, role_contains=None, fresher_only=True):
@@ -93,9 +94,9 @@ def search(jobs, city=None, role_contains=None, fresher_only=True):
     target_role = _clean_text(role_contains).lower() if _clean_text(role_contains) else None
 
     results = []
+    if fresher_only:
+        jobs = [j for j in jobs if is_fresher(j)]
     for job in dedupe(jobs):
-        if fresher_only and not is_fresher(job):
-            continue
         normalized_city = normalize_city(job.get("city"))
         if target_city is not None and normalized_city.lower() != target_city:
             continue
